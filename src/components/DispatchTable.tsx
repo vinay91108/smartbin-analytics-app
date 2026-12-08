@@ -8,10 +8,11 @@ import {
   Search,
   Sparkles,
 } from "lucide-react";
-import { PredictedBin, PriorityTier } from "@/types/smartbin";
+import { AppScope, PredictedBin, PriorityTier } from "@/types/smartbin";
 import { cn } from "@/lib/utils";
 
 interface DispatchTableProps {
+  scope: AppScope;
   bins: PredictedBin[];
   selectedBinIds: string[];
   onToggleSelectBin: (binId: string) => void;
@@ -22,6 +23,7 @@ interface DispatchTableProps {
 type FilterTier = "All" | PriorityTier;
 
 export function DispatchTable({
+  scope,
   bins,
   selectedBinIds,
   onToggleSelectBin,
@@ -30,6 +32,7 @@ export function DispatchTable({
 }: DispatchTableProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterTier, setFilterTier] = useState<FilterTier>("All");
+  const isBbmp = scope === "bbmp";
 
   const counts = useMemo(() => {
     return bins.reduce(
@@ -53,6 +56,7 @@ export function DispatchTable({
           bin.id.toLowerCase().includes(q) ||
           bin.zoneName.toLowerCase().includes(q) ||
           bin.zoneCategory.toLowerCase().includes(q) ||
+          (bin.subZoneLabel?.toLowerCase().includes(q) ?? false) ||
           bin.wasteType.toLowerCase().includes(q);
         return matchesTier && matchesQuery;
       })
@@ -89,10 +93,14 @@ export function DispatchTable({
       <div className="mb-4 flex flex-col gap-3 border-b border-slate-100 pb-4 dark:border-slate-800 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-            Prioritized Dispatch Schedule
+            {isBbmp
+              ? "BBMP Ward Transfer Dispatch Schedule"
+              : "Prioritized Dispatch Schedule"}
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Bins ranked by predicted fill level. Check rows to force-include them in route optimization, or mark bins collected after servicing.
+            {isBbmp
+              ? "Municipal transfer stations ranked by predicted fill %, daily TPD load, and Wet/Dry/Inert breakdown."
+              : "Bins ranked by predicted fill level. Check rows to force-include them in route optimization, or mark bins collected after servicing."}
           </p>
         </div>
 
@@ -111,10 +119,26 @@ export function DispatchTable({
         <div className="flex flex-wrap gap-1.5">
           {(
             [
-              { id: "All", label: `All (${counts.All})`, cls: "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" },
-              { id: "High", label: `High (${counts.High})`, cls: "bg-red-600 text-white" },
-              { id: "Medium", label: `Medium (${counts.Medium})`, cls: "bg-amber-500 text-slate-950" },
-              { id: "Low", label: `Low (${counts.Low})`, cls: "bg-emerald-600 text-white" },
+              {
+                id: "All",
+                label: `All (${counts.All})`,
+                cls: "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900",
+              },
+              {
+                id: "High",
+                label: `High (${counts.High})`,
+                cls: "bg-red-600 text-white",
+              },
+              {
+                id: "Medium",
+                label: `Medium (${counts.Medium})`,
+                cls: "bg-amber-500 text-slate-950",
+              },
+              {
+                id: "Low",
+                label: `Low (${counts.Low})`,
+                cls: "bg-emerald-600 text-white",
+              },
             ] as { id: FilterTier; label: string; cls: string }[]
           ).map((pill) => (
             <button
@@ -139,7 +163,11 @@ export function DispatchTable({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search bin ID, zone, or waste type..."
+            placeholder={
+              isBbmp
+                ? "Search ward, BBMP zone, or waste stream..."
+                : "Search bin ID, zone, or waste type..."
+            }
             className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-white"
           />
         </div>
@@ -147,13 +175,17 @@ export function DispatchTable({
 
       {/* Responsive Table */}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+        <table className="w-full min-w-[820px] border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
               <th className="w-10 px-3 py-3 text-center">Route</th>
-              <th className="px-3 py-3">Bin ID</th>
-              <th className="px-3 py-3">Zone Name</th>
-              <th className="px-3 py-3">Category</th>
+              <th className="px-3 py-3">{isBbmp ? "Ward ID" : "Bin ID"}</th>
+              <th className="px-3 py-3">
+                {isBbmp ? "Ward Transfer Point" : "Zone Name"}
+              </th>
+              <th className="px-3 py-3">
+                {isBbmp ? "Waste Breakdown & Capacity" : "Category"}
+              </th>
               <th className="px-3 py-3">Predicted Accumulation</th>
               <th className="px-3 py-3">Priority Badge</th>
               <th className="px-3 py-3">Last Cleared</th>
@@ -183,8 +215,8 @@ export function DispatchTable({
                       onChange={() => onToggleSelectBin(bin.id)}
                       title={
                         bin.priorityTier === "High"
-                          ? "High priority bins are automatically included in routes"
-                          : "Include this bin in route optimization"
+                          ? "High priority nodes are automatically included in routes"
+                          : "Include this node in route optimization"
                       }
                       className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 disabled:opacity-60"
                     />
@@ -193,18 +225,68 @@ export function DispatchTable({
                     {bin.id}
                   </td>
                   <td className="px-3 py-3">
-                    <p className="font-semibold text-slate-900 dark:text-white">
-                      {bin.zoneName}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-semibold text-slate-900 dark:text-white">
+                        {bin.zoneName}
+                      </p>
+                      {bin.subZoneLabel && (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {bin.subZoneLabel}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[11px] text-slate-500">
                       {bin.hoursUntilFull}
                     </p>
                   </td>
                   <td className="px-3 py-3">
-                    <p className="font-medium text-slate-800 dark:text-slate-200">
-                      {bin.zoneCategory}
-                    </p>
-                    <p className="text-[11px] text-slate-500">{bin.wasteType}</p>
+                    {bin.wasteBreakdown ? (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-bold text-slate-800 dark:text-slate-200">
+                            {bin.capacityValue} {bin.capacityUnit}
+                          </span>
+                          <span className="text-slate-500">{bin.wasteType}</span>
+                        </div>
+                        <div className="flex h-1.5 w-44 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                          <div
+                            className="bg-emerald-500"
+                            style={{
+                              width: `${bin.wasteBreakdown.wetOrganicPct}%`,
+                            }}
+                            title={`Wet/Organic: ${bin.wasteBreakdown.wetOrganicPct}%`}
+                          />
+                          <div
+                            className="bg-sky-500"
+                            style={{
+                              width: `${bin.wasteBreakdown.dryRecyclablePct}%`,
+                            }}
+                            title={`Dry/Recyclable: ${bin.wasteBreakdown.dryRecyclablePct}%`}
+                          />
+                          <div
+                            className="bg-slate-400"
+                            style={{
+                              width: `${bin.wasteBreakdown.domesticInertPct}%`,
+                            }}
+                            title={`Inert: ${bin.wasteBreakdown.domesticInertPct}%`}
+                          />
+                        </div>
+                        <p className="text-[10px] text-slate-500">
+                          Wet {bin.wasteBreakdown.wetOrganicPct}% • Dry{" "}
+                          {bin.wasteBreakdown.dryRecyclablePct}% • Inert{" "}
+                          {bin.wasteBreakdown.domesticInertPct}%
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="font-medium text-slate-800 dark:text-slate-200">
+                          {bin.zoneCategory}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {bin.wasteType}
+                        </p>
+                      </>
+                    )}
                   </td>
                   <td className="px-3 py-3">
                     <div className="flex items-center justify-between gap-2">
@@ -212,7 +294,8 @@ export function DispatchTable({
                         {bin.predictedFillPct}%
                       </span>
                       <span className="text-[11px] font-medium text-slate-500">
-                        {bin.predictedWeightKg} / {bin.capacityKg} kg
+                        {bin.predictedLoad} {bin.loadUnit} / {bin.capacityValue}{" "}
+                        {bin.capacityUnit}
                       </span>
                     </div>
                     <div className="mt-1.5 h-2 w-36 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
@@ -268,7 +351,7 @@ export function DispatchTable({
         {sortedAndFiltered.length === 0 && (
           <div className="py-10 text-center text-xs text-slate-500">
             <Sparkles className="mx-auto mb-2 h-5 w-5 text-slate-400" />
-            No campus bins match your current filter or search query.
+            No nodes match your current filter or search query.
           </div>
         )}
       </div>

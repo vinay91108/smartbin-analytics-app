@@ -1,4 +1,5 @@
 import {
+  AppScope,
   CampusDepot,
   GeoPoint,
   OptimizedRouteResult,
@@ -7,16 +8,34 @@ import {
 } from "@/types/smartbin";
 
 const EARTH_RADIUS_KM = 6371;
-// Campus walkways and service roads add ~1.35x over straight-line Haversine distance
-const CAMPUS_PATH_FACTOR = 1.35;
-// Campus sanitation utility truck fuel & emissions constants
-const FUEL_LITERS_PER_KM = 0.24;
-const IDLE_FUEL_LITERS_PER_STOP = 0.05;
 const CO2_KG_PER_LITER_DIESEL = 2.68;
-const VEHICLE_AVG_SPEED_KMH = 14;
-const SERVICE_MINS_PER_BIN = 3.5;
 
-export function haversineDistanceKm(a: GeoPoint, b: GeoPoint): number {
+function getFleetParams(scope: AppScope) {
+  if (scope === "bbmp") {
+    return {
+      roadFactor: 1.32, // Bengaluru arterial road tortuosity
+      fuelLitersPerKm: 0.42, // Heavy BBMP compactor truck diesel consumption
+      idleFuelLitersPerStop: 1.6, // Hydraulic compaction & loading idle burn
+      avgSpeedKmh: 24, // Urban corridor average speed
+      serviceMinsPerStop: 14, // Transfer station loading time
+      minBaselineKm: 42,
+    };
+  }
+  return {
+    roadFactor: 1.35,
+    fuelLitersPerKm: 0.24,
+    idleFuelLitersPerStop: 0.05,
+    avgSpeedKmh: 14,
+    serviceMinsPerStop: 3.5,
+    minBaselineKm: 0.85,
+  };
+}
+
+export function haversineDistanceKm(
+  a: GeoPoint,
+  b: GeoPoint,
+  roadFactor = 1.35
+): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);
   const dLng = toRad(b.lng - a.lng);
@@ -28,7 +47,7 @@ export function haversineDistanceKm(a: GeoPoint, b: GeoPoint): number {
   const h =
     sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLng * sinDLng;
   const c = 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
-  return EARTH_RADIUS_KM * c * CAMPUS_PATH_FACTOR;
+  return EARTH_RADIUS_KM * c * roadFactor;
 }
 
 export function calculateBearingDeg(from: GeoPoint, to: GeoPoint): number {
@@ -47,20 +66,22 @@ export function calculateBearingDeg(from: GeoPoint, to: GeoPoint): number {
 
 function computeSequentialRouteDistance(
   bins: PredictedBin[],
-  depot: CampusDepot
+  depot: CampusDepot,
+  roadFactor: number
 ): number {
   if (bins.length === 0) return 0;
   let total = 0;
   let prev = depot.location;
   for (const bin of bins) {
-    total += haversineDistanceKm(prev, bin.location);
+    total += haversineDistanceKm(prev, bin.location, roadFactor);
     prev = bin.location;
   }
-  total += haversineDistanceKm(prev, depot.location);
+  total += haversineDistanceKm(prev, depot.location, roadFactor);
   return total;
 }
 
 export function optimizeCollectionRoute(
+  scope: AppScope,
   allBins: PredictedBin[],
   depot: CampusDepot,
   options: {
@@ -68,9 +89,9 @@ export function optimizeCollectionRoute(
     selectedBinIds: string[];
   }
 ): OptimizedRouteResult {
-  // Filter bins requiring service: High Priority bins, plus Medium bins if toggled
-  // or any bin explicitly checked by the supervisor in the dispatch table.
+  const fleet = getFleetParams(scope);
   const selectedSet = new Set(options.selectedBinIds);
+
   const targetBins = allBins.filter((bin) => {
     if (bin.isClearedThisShift || bin.predictedFillPct === 0) return false;
     if (bin.priorityTier === "High") return true;
@@ -79,17 +100,20 @@ export function optimizeCollectionRoute(
     return false;
   });
 
-  // Unoptimized baseline: static fixed schedule visits ALL campus bins sequentially
   const baselineDistanceKm = Number(
-    Math.max(0.85, computeSequentialRouteDistance(allBins, depot)).toFixed(2)
+    Math.max(
+      fleet.minBaselineKm,
+      computeSequentialRouteDistance(allBins, depot, fleet.roadFactor)
+    ).toFixed(2)
   );
   const baselineFuelLiters =
-    baselineDistanceKm * FUEL_LITERS_PER_KM +
-    allBins.length * IDLE_FUEL_LITERS_PER_STOP;
+    baselineDistanceKm * fleet.fuelLitersPerKm +
+    allBins.length * fleet.idleFuelLitersPerStop;
   const baselineCo2Kg = baselineFuelLiters * CO2_KG_PER_LITER_DIESEL;
 
   if (targetBins.length === 0) {
     return {
+      scope,
       stops: [
         {
           stepNumber: 1,
@@ -110,29 +134,33 @@ export function optimizeCollectionRoute(
       baselineDistanceKm,
       distanceSavedKm: baselineDistanceKm,
       distanceSavedPct: 100,
-      fuelSavedLiters: Number(baselineFuelLiters.toFixed(2)),
+      fuelSavedLiters: Number(baselineFuelLiters.toFixed(1)),
       fuelSavedPct: 100,
-      co2SavedKg: Number(baselineCo2Kg.toFixed(2)),
+      co2SavedKg: Number(baselineCo2Kg.toFixed(1)),
+      co2SavedTonnes: Number((baselineCo2Kg / 1000).toFixed(3)),
       co2SavedPct: 100,
       estimatedDurationMins: 0,
     };
   }
 
-  // Nearest-Neighbor / Greedy TSP starting from Central Waste Handling Depot
+  // Nearest-Neighbor / Greedy TSP starting from Base Depot
   const remaining = [...targetBins];
   const orderedBins: PredictedBin[] = [];
   let currentPoint: GeoPoint = depot.location;
 
   while (remaining.length > 0) {
     let bestIdx = 0;
-    let bestDist = Infinity;
+    let bestScore = Infinity;
 
     for (let i = 0; i < remaining.length; i++) {
-      const d = haversineDistanceKm(currentPoint, remaining[i].location);
-      // Slight tie-breaker preference for higher fill % when distances are nearly equal
-      const adjustedScore = d - remaining[i].predictedFillPct * 0.0002;
-      if (adjustedScore < bestDist) {
-        bestDist = adjustedScore;
+      const d = haversineDistanceKm(
+        currentPoint,
+        remaining[i].location,
+        fleet.roadFactor
+      );
+      const adjustedScore = d - remaining[i].predictedFillPct * 0.0005;
+      if (adjustedScore < bestScore) {
+        bestScore = adjustedScore;
         bestIdx = i;
       }
     }
@@ -159,7 +187,11 @@ export function optimizeCollectionRoute(
 
   let prevPoint = depot.location;
   orderedBins.forEach((bin, index) => {
-    const legDist = haversineDistanceKm(prevPoint, bin.location);
+    const legDist = haversineDistanceKm(
+      prevPoint,
+      bin.location,
+      fleet.roadFactor
+    );
     cumulativeDistanceKm += legDist;
     stops.push({
       stepNumber: index + 2,
@@ -172,14 +204,19 @@ export function optimizeCollectionRoute(
       cumulativeDistanceKm: Number(cumulativeDistanceKm.toFixed(2)),
       bearingDeg: calculateBearingDeg(prevPoint, bin.location),
       predictedFillPct: bin.predictedFillPct,
-      predictedWeightKg: bin.predictedWeightKg,
+      predictedLoad: bin.predictedLoad,
+      loadUnit: bin.loadUnit,
       priorityTier: bin.priorityTier,
     });
     prevPoint = bin.location;
   });
 
   // Return leg back to Depot
-  const returnLegDist = haversineDistanceKm(prevPoint, depot.location);
+  const returnLegDist = haversineDistanceKm(
+    prevPoint,
+    depot.location,
+    fleet.roadFactor
+  );
   cumulativeDistanceKm += returnLegDist;
   stops.push({
     stepNumber: orderedBins.length + 2,
@@ -195,8 +232,8 @@ export function optimizeCollectionRoute(
 
   const optimizedDistanceKm = Number(cumulativeDistanceKm.toFixed(2));
   const optimizedFuelLiters =
-    optimizedDistanceKm * FUEL_LITERS_PER_KM +
-    orderedBins.length * IDLE_FUEL_LITERS_PER_STOP;
+    optimizedDistanceKm * fleet.fuelLitersPerKm +
+    orderedBins.length * fleet.idleFuelLitersPerStop;
   const optimizedCo2Kg = optimizedFuelLiters * CO2_KG_PER_LITER_DIESEL;
 
   const distanceSavedKm = Number(
@@ -211,7 +248,7 @@ export function optimizeCollectionRoute(
       : 0;
 
   const fuelSavedLiters = Number(
-    Math.max(0, baselineFuelLiters - optimizedFuelLiters).toFixed(2)
+    Math.max(0, baselineFuelLiters - optimizedFuelLiters).toFixed(1)
   );
   const fuelSavedPct =
     baselineFuelLiters > 0
@@ -222,19 +259,21 @@ export function optimizeCollectionRoute(
       : 0;
 
   const co2SavedKg = Number(
-    Math.max(0, baselineCo2Kg - optimizedCo2Kg).toFixed(2)
+    Math.max(0, baselineCo2Kg - optimizedCo2Kg).toFixed(1)
   );
+  const co2SavedTonnes = Number((co2SavedKg / 1000).toFixed(3));
   const co2SavedPct =
     baselineCo2Kg > 0
       ? Math.max(0, Math.round((co2SavedKg / baselineCo2Kg) * 100))
       : 0;
 
   const estimatedDurationMins = Math.round(
-    (optimizedDistanceKm / VEHICLE_AVG_SPEED_KMH) * 60 +
-      orderedBins.length * SERVICE_MINS_PER_BIN
+    (optimizedDistanceKm / fleet.avgSpeedKmh) * 60 +
+      orderedBins.length * fleet.serviceMinsPerStop
   );
 
   return {
+    scope,
     stops,
     servicedBinsCount: orderedBins.length,
     skippedBinsCount: allBins.length - orderedBins.length,
@@ -246,6 +285,7 @@ export function optimizeCollectionRoute(
     fuelSavedLiters,
     fuelSavedPct,
     co2SavedKg,
+    co2SavedTonnes,
     co2SavedPct,
     estimatedDurationMins,
   };

@@ -1,3 +1,5 @@
+export type AppScope = "campus" | "bbmp";
+
 export type PriorityTier = "High" | "Medium" | "Low";
 
 export type ShiftType = "Morning" | "Afternoon" | "Evening";
@@ -10,7 +12,12 @@ export type ZoneCategory =
   | "Student Hostels - Block A & B"
   | "Central Library"
   | "Administrative Block"
-  | "Sports Complex & Ground";
+  | "Sports Complex & Ground"
+  | "North & Transit Corridor"
+  | "Wholesale & Traditional Markets"
+  | "F&B & Commercial Hubs"
+  | "Industrial & Tech Corridor"
+  | "Residential & Mixed Wards";
 
 export interface GeoPoint {
   lat: number;
@@ -20,22 +27,34 @@ export interface GeoPoint {
 export interface CampusDepot {
   id: string;
   name: string;
+  subtitle: string;
   location: GeoPoint;
+}
+
+export interface WasteBreakdown {
+  wetOrganicPct: number;
+  dryRecyclablePct: number;
+  domesticInertPct: number;
 }
 
 export interface BinLagStats {
   lag1hFillPct: number;
   lag3hFillPct: number;
   lag24hAvgFillPct: number;
-  rolling7dAvgKg: number;
+  rolling7dAvgLoad: number; // kg in campus mode, Tonnes in BBMP mode
 }
 
 export interface CampusBin {
   id: string;
+  scope: AppScope;
   zoneName: string;
   zoneCategory: ZoneCategory;
+  subZoneLabel?: string; // e.g., "North Zone", "East Zone", "South Zone"
   wasteType: string;
-  capacityKg: number;
+  capacityValue: number; // kg in campus mode, TPD in BBMP mode
+  capacityUnit: "kg" | "TPD";
+  loadUnit: "kg" | "T";
+  wasteBreakdown?: WasteBreakdown;
   currentFillPct: number; // 0 - 100
   baseHourlyRatePct: number;
   lastClearedTime: string;
@@ -49,7 +68,7 @@ export interface SimulationSettings {
   dayOfWeek: DayOfWeek;
   footfallFactor: number; // 0.5 to 2.0 (1.0 = normal 100%)
   weekendSurge: boolean;
-  campusFestMode: boolean;
+  campusFestMode: boolean; // Campus Fest in campus mode, City Festival Rush in BBMP mode
 }
 
 export interface FeatureContribution {
@@ -60,7 +79,7 @@ export interface FeatureContribution {
 
 export interface PredictedBin extends CampusBin {
   predictedFillPct: number;
-  predictedWeightKg: number;
+  predictedLoad: number; // kg in campus mode, Tonnes (T) in BBMP mode
   priorityTier: PriorityTier;
   priorityLabel: string;
   recommendedAction: string;
@@ -71,16 +90,18 @@ export interface PredictedBin extends CampusBin {
 
 export interface HistoricalCollectionRecord {
   recordId: string;
+  scope: AppScope;
   binId: string;
   zoneName: string;
   zoneCategory: ZoneCategory;
   timestamp: string;
   dayOfWeek: DayOfWeek;
   shift: ShiftType;
-  recordedWeightKg: number;
+  recordedLoad: number;
+  loadUnit: "kg" | "T";
   fillPctAtCollection: number;
   lag24hAvgFillPct: number;
-  rolling7dAvgKg: number;
+  rolling7dAvgLoad: number;
 }
 
 export interface RouteStop {
@@ -94,11 +115,13 @@ export interface RouteStop {
   cumulativeDistanceKm: number;
   bearingDeg: number;
   predictedFillPct?: number;
-  predictedWeightKg?: number;
+  predictedLoad?: number;
+  loadUnit?: "kg" | "T";
   priorityTier?: PriorityTier;
 }
 
 export interface OptimizedRouteResult {
+  scope: AppScope;
   stops: RouteStop[];
   servicedBinsCount: number;
   skippedBinsCount: number;
@@ -110,17 +133,19 @@ export interface OptimizedRouteResult {
   fuelSavedLiters: number;
   fuelSavedPct: number;
   co2SavedKg: number;
+  co2SavedTonnes: number;
   co2SavedPct: number;
   estimatedDurationMins: number;
 }
 
-export interface HourlyZoneForecast {
+export interface HourlyChartPoint {
   hourLabel: string;
   hour: number;
-  "Campus Canteen": number;
-  "Main Academic Block": number;
-  "Student Hostels - Block A & B": number;
-  "Central Library": number;
-  "Administrative Block": number;
-  "Sports Complex & Ground": number;
+  [seriesKey: string]: number | string;
+}
+
+export interface ChartSeriesConfig {
+  key: ZoneCategory;
+  label: string;
+  color: string;
 }

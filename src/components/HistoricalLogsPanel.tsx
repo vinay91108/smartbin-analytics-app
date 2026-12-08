@@ -1,21 +1,25 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Cpu, History, TrendingUp } from "lucide-react";
 import {
+  AppScope,
   HistoricalCollectionRecord,
   PredictedBin,
   ZoneCategory,
 } from "@/types/smartbin";
-import { ZONE_CATEGORIES } from "@/lib/campus-data";
+import { CAMPUS_ZONE_CATEGORIES } from "@/lib/campus-data";
+import { BBMP_ZONE_CATEGORIES } from "@/lib/bbmp-data";
 import { cn } from "@/lib/utils";
 
 interface HistoricalLogsPanelProps {
+  scope: AppScope;
   records: HistoricalCollectionRecord[];
   predictedBins: PredictedBin[];
 }
 
 export function HistoricalLogsPanel({
+  scope,
   records,
   predictedBins,
 }: HistoricalLogsPanelProps) {
@@ -23,6 +27,14 @@ export function HistoricalLogsPanel({
   const [selectedBinId, setSelectedBinId] = useState<string>(
     predictedBins[0]?.id ?? ""
   );
+
+  useEffect(() => {
+    setSelectedZone("All");
+    setSelectedBinId(predictedBins[0]?.id ?? "");
+  }, [scope, predictedBins]);
+
+  const zoneOptions =
+    scope === "bbmp" ? BBMP_ZONE_CATEGORIES : CAMPUS_ZONE_CATEGORIES;
 
   const filteredRecords = useMemo(() => {
     if (selectedZone === "All") return records;
@@ -43,14 +55,15 @@ export function HistoricalLogsPanel({
               <span>Transparent Regression &amp; Lag Feature Breakdown</span>
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Inspect how our Random Forest-inspired simulator computes predicted fill % and weight (kg) for any bin using lag averages and shift modifiers.
+              Inspect how the predictive model computes fill % and{" "}
+              {scope === "bbmp" ? "tonnage (T)" : "weight (kg)"} from lag averages and shift modifiers.
             </p>
           </div>
 
           <select
             value={inspectedBin?.id ?? ""}
             onChange={(e) => setSelectedBinId(e.target.value)}
-            aria-label="Inspect bin prediction features"
+            aria-label="Inspect prediction features"
             className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           >
             {predictedBins.map((b) => (
@@ -71,8 +84,8 @@ export function HistoricalLogsPanel({
                 {inspectedBin.predictedFillPct}%
               </p>
               <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                Est. {inspectedBin.predictedWeightKg} kg /{" "}
-                {inspectedBin.capacityKg} kg capacity
+                Est. {inspectedBin.predictedLoad} {inspectedBin.loadUnit} /{" "}
+                {inspectedBin.capacityValue} {inspectedBin.capacityUnit}
               </p>
               <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
                 <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
@@ -121,10 +134,15 @@ export function HistoricalLogsPanel({
           <div>
             <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
               <History className="h-5 w-5 text-sky-600" />
-              <span>Historical Collection Records &amp; Lag Averages</span>
+              <span>
+                {scope === "bbmp"
+                  ? "BBMP Municipal Collection Archive & Lag Averages"
+                  : "Historical Collection Records & Lag Averages"}
+              </span>
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              In-memory operational archive of recorded waste weights (kg), fill trends, and 24-hour / 7-day rolling lag benchmarks. Marking a bin collected appends a new entry here.
+              In-memory operational archive of recorded waste loads (
+              {scope === "bbmp" ? "Tonnes" : "kg"}), fill trends, and 24-hour / 7-day rolling lag benchmarks.
             </p>
           </div>
 
@@ -136,8 +154,8 @@ export function HistoricalLogsPanel({
             aria-label="Filter historical records by zone"
             className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           >
-            <option value="All">All Campus Zones ({records.length})</option>
-            {ZONE_CATEGORIES.map((zone) => (
+            <option value="All">All Zones ({records.length})</option>
+            {zoneOptions.map((zone) => (
               <option key={zone} value={zone}>
                 {zone}
               </option>
@@ -152,11 +170,13 @@ export function HistoricalLogsPanel({
                 <th className="px-3 py-3">Log ID</th>
                 <th className="px-3 py-3">Timestamp</th>
                 <th className="px-3 py-3">Day &amp; Shift</th>
-                <th className="px-3 py-3">Zone / Bin</th>
-                <th className="px-3 py-3">Recorded Weight</th>
+                <th className="px-3 py-3">
+                  {scope === "bbmp" ? "Ward / Corridor" : "Zone / Bin"}
+                </th>
+                <th className="px-3 py-3">Recorded Load</th>
                 <th className="px-3 py-3">Fill % Trend</th>
                 <th className="px-3 py-3">Lag-24h Avg</th>
-                <th className="px-3 py-3">7-Day Avg Weight</th>
+                <th className="px-3 py-3">7-Day Avg Load</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -185,7 +205,7 @@ export function HistoricalLogsPanel({
                     </p>
                   </td>
                   <td className="px-3 py-3 font-bold text-slate-900 dark:text-white">
-                    {rec.recordedWeightKg.toFixed(1)} kg
+                    {rec.recordedLoad.toFixed(1)} {rec.loadUnit}
                   </td>
                   <td className="px-3 py-3">
                     <span
@@ -206,7 +226,7 @@ export function HistoricalLogsPanel({
                     {rec.lag24hAvgFillPct}%
                   </td>
                   <td className="px-3 py-3 font-semibold text-slate-700 dark:text-slate-300">
-                    {rec.rolling7dAvgKg.toFixed(1)} kg
+                    {rec.rolling7dAvgLoad.toFixed(1)} {rec.loadUnit}
                   </td>
                 </tr>
               ))}

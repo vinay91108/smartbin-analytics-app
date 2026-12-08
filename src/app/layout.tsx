@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "SmartBin Analytics: Predictive Waste Collection & Monitoring System",
   description:
-    "Predictive waste collection monitoring, priority dispatch, and Nearest-Neighbor route optimization for BMSIT Yelahanka, Bengaluru.",
+    "Dual-scope predictive waste collection monitoring, priority dispatch, and Nearest-Neighbor route optimization for BMSIT Yelahanka and BBMP Bengaluru City.",
 };
 
 export default function RootLayout({

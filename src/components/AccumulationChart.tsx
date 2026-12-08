@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ResponsiveContainer,
   LineChart,
@@ -12,42 +12,37 @@ import {
   ReferenceLine,
 } from "recharts";
 import { Activity } from "lucide-react";
-import { HourlyZoneForecast, ZoneCategory } from "@/types/smartbin";
-import { ZONE_CATEGORIES } from "@/lib/campus-data";
+import {
+  AppScope,
+  ChartSeriesConfig,
+  HourlyChartPoint,
+  ZoneCategory,
+} from "@/types/smartbin";
 import { cn } from "@/lib/utils";
 
 interface AccumulationChartProps {
-  data: HourlyZoneForecast[];
+  scope: AppScope;
+  data: HourlyChartPoint[];
+  seriesConfigs: ChartSeriesConfig[];
   weekendSurge: boolean;
   campusFestMode: boolean;
 }
 
-const ZONE_COLORS: Record<ZoneCategory, string> = {
-  "Campus Canteen": "#ef4444",
-  "Main Academic Block": "#3b82f6",
-  "Student Hostels - Block A & B": "#f59e0b",
-  "Central Library": "#10b981",
-  "Administrative Block": "#8b5cf6",
-  "Sports Complex & Ground": "#ec4899",
-};
-
-const SHORT_LABELS: Record<ZoneCategory, string> = {
-  "Campus Canteen": "Canteen",
-  "Main Academic Block": "Academic Block",
-  "Student Hostels - Block A & B": "Hostels A & B",
-  "Central Library": "Library",
-  "Administrative Block": "Admin Block",
-  "Sports Complex & Ground": "Sports Complex",
-};
-
 export function AccumulationChart({
+  scope,
   data,
+  seriesConfigs,
   weekendSurge,
   campusFestMode,
 }: AccumulationChartProps) {
   const [visibleZones, setVisibleZones] = useState<Set<ZoneCategory>>(
-    () => new Set(ZONE_CATEGORIES)
+    () => new Set(seriesConfigs.map((s) => s.key))
   );
+
+  // Sync visible zones whenever scope / seriesConfigs changes
+  useEffect(() => {
+    setVisibleZones(new Set(seriesConfigs.map((s) => s.key)));
+  }, [seriesConfigs]);
 
   const toggleZone = (zone: ZoneCategory) => {
     setVisibleZones((prev) => {
@@ -68,7 +63,11 @@ export function AccumulationChart({
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
               <Activity className="h-5 w-5 text-emerald-600" />
-              <span>24-Hour Predicted Waste Accumulation by Zone</span>
+              <span>
+                {scope === "bbmp"
+                  ? "24-Hour Predicted Municipal Accumulation by Corridor"
+                  : "24-Hour Predicted Waste Accumulation by Zone"}
+              </span>
             </h2>
             {weekendSurge && (
               <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
@@ -77,24 +76,28 @@ export function AccumulationChart({
             )}
             {campusFestMode && (
               <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 dark:text-rose-300">
-                Campus Fest Mode Active
+                {scope === "bbmp"
+                  ? "City Festival Surge Active"
+                  : "Campus Fest Mode Active"}
               </span>
             )}
           </div>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Simulated hourly bin fill % across all 6 BMSIT campus zones. Toggle pills to compare specific areas.
+            {scope === "bbmp"
+              ? "Hourly transfer station fill % across Bengaluru municipal corridors. Toggle pills to isolate specific zones."
+              : "Simulated hourly bin fill % across all 6 BMSIT campus zones. Toggle pills to compare specific areas."}
           </p>
         </div>
 
         {/* Interactive Zone Filter Pills */}
         <div className="flex flex-wrap gap-1.5">
-          {ZONE_CATEGORIES.map((zone) => {
-            const active = visibleZones.has(zone);
+          {seriesConfigs.map((series) => {
+            const active = visibleZones.has(series.key);
             return (
               <button
-                key={zone}
+                key={series.key}
                 type="button"
-                onClick={() => toggleZone(zone)}
+                onClick={() => toggleZone(series.key)}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition",
                   active
@@ -104,9 +107,9 @@ export function AccumulationChart({
               >
                 <span
                   className="h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: ZONE_COLORS[zone] }}
+                  style={{ backgroundColor: series.color }}
                 />
-                <span>{SHORT_LABELS[zone]}</span>
+                <span>{series.label}</span>
               </button>
             );
           })}
@@ -167,18 +170,20 @@ export function AccumulationChart({
                 fontWeight: 600,
               }}
             />
-            {ZONE_CATEGORIES.filter((z) => visibleZones.has(z)).map((zone) => (
-              <Line
-                key={zone}
-                type="monotone"
-                dataKey={zone}
-                name={SHORT_LABELS[zone]}
-                stroke={ZONE_COLORS[zone]}
-                strokeWidth={2.4}
-                dot={false}
-                activeDot={{ r: 5 }}
-              />
-            ))}
+            {seriesConfigs
+              .filter((s) => visibleZones.has(s.key))
+              .map((series) => (
+                <Line
+                  key={series.key}
+                  type="monotone"
+                  dataKey={series.key}
+                  name={series.label}
+                  stroke={series.color}
+                  strokeWidth={2.4}
+                  dot={false}
+                  activeDot={{ r: 5 }}
+                />
+              ))}
           </LineChart>
         </ResponsiveContainer>
       </div>

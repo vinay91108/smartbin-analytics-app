@@ -4,11 +4,13 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   BarChart3,
+  Building2,
   Calendar,
   CheckCircle2,
   Clock,
   Flame,
   Gauge,
+  GraduationCap,
   History,
   LayoutDashboard,
   Leaf,
@@ -22,17 +24,27 @@ import {
   Users,
 } from "lucide-react";
 import {
+  BMSIT_CENTER,
+  CAMPUS_CHART_SERIES,
   CAMPUS_DEPOT,
   DEFAULT_SIMULATION_SETTINGS,
   HISTORICAL_COLLECTION_RECORDS,
   INITIAL_CAMPUS_BINS,
 } from "@/lib/campus-data";
 import {
+  BBMP_CENTER,
+  BBMP_CHART_SERIES,
+  BBMP_DEPOT,
+  BBMP_HISTORICAL_RECORDS,
+  INITIAL_BBMP_WARDS,
+} from "@/lib/bbmp-data";
+import {
   generate24HourZoneForecast,
   predictAllBins,
 } from "@/lib/predictor";
 import { optimizeCollectionRoute } from "@/lib/route-optimizer";
 import {
+  AppScope,
   CampusBin,
   DayOfWeek,
   HistoricalCollectionRecord,
@@ -53,13 +65,23 @@ const DAYS: DayOfWeek[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SHIFTS: ShiftType[] = ["Morning", "Afternoon", "Evening"];
 
 export function SmartBinDashboard() {
+  const [scope, setScope] = useState<AppScope>("bbmp");
   const [activeView, setActiveView] = useState<ActiveView>("operations");
-  const [bins, setBins] = useState<CampusBin[]>(INITIAL_CAMPUS_BINS);
+
+  const [campusBins, setCampusBins] =
+    useState<CampusBin[]>(INITIAL_CAMPUS_BINS);
+  const [bbmpWards, setBbmpWards] =
+    useState<CampusBin[]>(INITIAL_BBMP_WARDS);
+
+  const [campusRecords, setCampusRecords] = useState<
+    HistoricalCollectionRecord[]
+  >(HISTORICAL_COLLECTION_RECORDS);
+  const [bbmpRecords, setBbmpRecords] = useState<HistoricalCollectionRecord[]>(
+    BBMP_HISTORICAL_RECORDS
+  );
+
   const [settings, setSettings] = useState<SimulationSettings>(
     DEFAULT_SIMULATION_SETTINGS
-  );
-  const [records, setRecords] = useState<HistoricalCollectionRecord[]>(
-    HISTORICAL_COLLECTION_RECORDS
   );
   const [includeMediumInRoute, setIncludeMediumInRoute] = useState(false);
   const [selectedBinIds, setSelectedBinIds] = useState<string[]>([]);
@@ -69,6 +91,7 @@ export function SmartBinDashboard() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const mapSectionRef = useRef<HTMLDivElement | null>(null);
+  const isBbmp = scope === "bbmp";
 
   useEffect(() => {
     const root = document.documentElement;
@@ -85,57 +108,83 @@ export function SmartBinDashboard() {
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
+  const activeBins = isBbmp ? bbmpWards : campusBins;
+  const activeRecords = isBbmp ? bbmpRecords : campusRecords;
+  const activeDepot = isBbmp ? BBMP_DEPOT : CAMPUS_DEPOT;
+  const activeCenter = isBbmp ? BBMP_CENTER : BMSIT_CENTER;
+  const activeZoom = isBbmp ? 11 : 17;
+  const activeChartSeries = isBbmp ? BBMP_CHART_SERIES : CAMPUS_CHART_SERIES;
+
   const predictedBins = useMemo(
-    () => predictAllBins(bins, settings),
-    [bins, settings]
+    () => predictAllBins(activeBins, settings),
+    [activeBins, settings]
   );
 
   const hourlyForecast = useMemo(
-    () => generate24HourZoneForecast(settings),
-    [settings]
+    () => generate24HourZoneForecast(scope, settings),
+    [scope, settings]
   );
 
   // Preview route savings continuously for KPI ribbon, and pass to map when routeActive is true
   const computedRoute: OptimizedRouteResult = useMemo(
     () =>
-      optimizeCollectionRoute(predictedBins, CAMPUS_DEPOT, {
+      optimizeCollectionRoute(scope, predictedBins, activeDepot, {
         includeMedium: includeMediumInRoute,
         selectedBinIds,
       }),
-    [predictedBins, includeMediumInRoute, selectedBinIds]
+    [scope, predictedBins, activeDepot, includeMediumInRoute, selectedBinIds]
   );
 
   const activeRoute = routeActive ? computedRoute : null;
 
   const kpiMetrics = useMemo(() => {
-    const totalBins = predictedBins.length;
-    const highBins = predictedBins.filter(
+    const totalCount = predictedBins.length;
+    const highCount = predictedBins.filter(
       (b) => b.priorityTier === "High"
     ).length;
-    const mediumBins = predictedBins.filter(
+    const mediumCount = predictedBins.filter(
       (b) => b.priorityTier === "Medium"
     ).length;
+    const lowCount = predictedBins.filter(
+      (b) => b.priorityTier === "Low"
+    ).length;
     const avgFill =
-      totalBins > 0
+      totalCount > 0
         ? Math.round(
             predictedBins.reduce((sum, b) => sum + b.predictedFillPct, 0) /
-              totalBins
+              totalCount
           )
         : 0;
-    const totalWeightKg = predictedBins
-      .reduce((sum, b) => sum + b.predictedWeightKg, 0)
+    const totalLoad = predictedBins
+      .reduce((sum, b) => sum + b.predictedLoad, 0)
       .toFixed(1);
 
     return {
-      totalBins,
-      highBins,
-      mediumBins,
+      totalCount,
+      highCount,
+      mediumCount,
+      lowCount,
       avgFill,
-      totalWeightKg,
+      totalLoad,
+      fuelSavedLiters: computedRoute.fuelSavedLiters,
       savingsPct: computedRoute.fuelSavedPct,
       co2SavedKg: computedRoute.co2SavedKg,
+      co2SavedTonnes: computedRoute.co2SavedTonnes,
     };
   }, [predictedBins, computedRoute]);
+
+  const handleSwitchScope = (nextScope: AppScope) => {
+    if (nextScope === scope) return;
+    setScope(nextScope);
+    setSelectedBinIds([]);
+    setRouteActive(false);
+    setFocusTrigger((n) => n + 1);
+    setToastMessage(
+      nextScope === "bbmp"
+        ? "Switched to BBMP Bengaluru City (Municipal) — 12 Ward Transfer Nodes loaded."
+        : "Switched to BMSIT Campus (Micro) — 10 Campus Bins loaded."
+    );
+  };
 
   const handleMarkCollected = (binId: string) => {
     const targetPredicted = predictedBins.find((b) => b.id === binId);
@@ -148,23 +197,25 @@ export function SmartBinDashboard() {
       now.getHours()
     ).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
-    // Append new historical collection record
     const newRecord: HistoricalCollectionRecord = {
-      recordId: `LOG-${1049 + records.length}`,
+      recordId: `${isBbmp ? "BBMP" : "LOG"}-${
+        (isBbmp ? 8825 : 1049) + activeRecords.length
+      }`,
+      scope,
       binId: targetPredicted.id,
       zoneName: targetPredicted.zoneName,
       zoneCategory: targetPredicted.zoneCategory,
       timestamp: formattedDate,
       dayOfWeek: settings.dayOfWeek,
       shift: settings.shift,
-      recordedWeightKg: targetPredicted.predictedWeightKg,
+      recordedLoad: targetPredicted.predictedLoad,
+      loadUnit: targetPredicted.loadUnit,
       fillPctAtCollection: targetPredicted.predictedFillPct,
       lag24hAvgFillPct: targetPredicted.lagStats.lag24hAvgFillPct,
-      rolling7dAvgKg: targetPredicted.lagStats.rolling7dAvgKg,
+      rolling7dAvgLoad: targetPredicted.lagStats.rolling7dAvgLoad,
     };
 
-    setRecords((prev) => [newRecord, ...prev]);
-    setBins((prev) =>
+    const updateBinsFn = (prev: CampusBin[]) =>
       prev.map((bin) =>
         bin.id === binId
           ? {
@@ -174,8 +225,16 @@ export function SmartBinDashboard() {
               lastClearedTime: "Just now (0%)",
             }
           : bin
-      )
-    );
+      );
+
+    if (isBbmp) {
+      setBbmpRecords((prev) => [newRecord, ...prev]);
+      setBbmpWards(updateBinsFn);
+    } else {
+      setCampusRecords((prev) => [newRecord, ...prev]);
+      setCampusBins(updateBinsFn);
+    }
+
     setSelectedBinIds((prev) => prev.filter((id) => id !== binId));
     setToastMessage(
       `${targetPredicted.zoneName} (${targetPredicted.id}) marked collected — fill reset to 0%.`
@@ -185,14 +244,24 @@ export function SmartBinDashboard() {
   const handleGenerateRoute = () => {
     setRouteActive(true);
     setFocusTrigger((n) => n + 1);
-    mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    mapSectionRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+    });
+
     if (computedRoute.servicedBinsCount === 0) {
       setToastMessage(
-        "All bins are below priority thresholds — 0 pickups needed right now!"
+        isBbmp
+          ? "All 12 BBMP wards are below priority thresholds — 0 compactor trips needed."
+          : "All bins are below priority thresholds — 0 pickups needed right now!"
       );
     } else {
       setToastMessage(
-        `Optimized route ready: ${computedRoute.servicedBinsCount} stops • ${computedRoute.optimizedDistanceKm} km (${computedRoute.fuelSavedPct}% fuel saved).`
+        `Optimized ${isBbmp ? "compactor" : "collection"} route ready: ${
+          computedRoute.servicedBinsCount
+        } stops • ${computedRoute.optimizedDistanceKm} km (${
+          computedRoute.fuelSavedLiters
+        } L diesel saved).`
       );
     }
   };
@@ -206,18 +275,6 @@ export function SmartBinDashboard() {
   };
 
   const handleExportCsv = (sortedBins: PredictedBin[]) => {
-    const headers = [
-      "Bin ID",
-      "Zone Name",
-      "Zone Category",
-      "Waste Type",
-      "Predicted Fill (%)",
-      "Estimated Weight (kg)",
-      "Priority Tier",
-      "Recommended Action",
-      "Last Cleared",
-    ];
-
     const escapeCsv = (val: string | number) => {
       const str = String(val);
       if (str.includes(",") || str.includes('"') || str.includes("\n")) {
@@ -226,18 +283,63 @@ export function SmartBinDashboard() {
       return str;
     };
 
+    const headers = isBbmp
+      ? [
+          "Ward ID",
+          "Ward Transfer Point",
+          "BBMP Zone",
+          "Corridor Category",
+          "Capacity (TPD)",
+          "Wet/Organic (%)",
+          "Dry/Recyclable (%)",
+          "Domestic Inert (%)",
+          "Predicted Fill (%)",
+          "Predicted Load (Tonnes)",
+          "Priority Tier",
+          "Recommended Action",
+          "Last Cleared",
+        ]
+      : [
+          "Bin ID",
+          "Zone Name",
+          "Zone Category",
+          "Waste Type",
+          "Predicted Fill (%)",
+          "Estimated Weight (kg)",
+          "Priority Tier",
+          "Recommended Action",
+          "Last Cleared",
+        ];
+
     const rows = sortedBins.map((b) =>
-      [
-        b.id,
-        b.zoneName,
-        b.zoneCategory,
-        b.wasteType,
-        b.predictedFillPct,
-        b.predictedWeightKg,
-        b.priorityTier,
-        b.recommendedAction,
-        b.lastClearedTime,
-      ]
+      (isBbmp
+        ? [
+            b.id,
+            b.zoneName,
+            b.subZoneLabel ?? "BBMP",
+            b.zoneCategory,
+            b.capacityValue,
+            b.wasteBreakdown?.wetOrganicPct ?? 0,
+            b.wasteBreakdown?.dryRecyclablePct ?? 0,
+            b.wasteBreakdown?.domesticInertPct ?? 0,
+            b.predictedFillPct,
+            b.predictedLoad,
+            b.priorityTier,
+            b.recommendedAction,
+            b.lastClearedTime,
+          ]
+        : [
+            b.id,
+            b.zoneName,
+            b.zoneCategory,
+            b.wasteType,
+            b.predictedFillPct,
+            b.predictedLoad,
+            b.priorityTier,
+            b.recommendedAction,
+            b.lastClearedTime,
+          ]
+      )
         .map(escapeCsv)
         .join(",")
     );
@@ -249,7 +351,7 @@ export function SmartBinDashboard() {
     link.href = url;
     link.setAttribute(
       "download",
-      `smartbin-dispatch-${settings.dayOfWeek.toLowerCase()}-${settings.shift.toLowerCase()}.csv`
+      `smartbin-${scope}-dispatch-${settings.dayOfWeek.toLowerCase()}-${settings.shift.toLowerCase()}.csv`
     );
     document.body.appendChild(link);
     link.click();
@@ -257,23 +359,28 @@ export function SmartBinDashboard() {
     URL.revokeObjectURL(url);
 
     setToastMessage(
-      `Exported ${sortedBins.length} prioritized bin assignments to CSV dispatch sheet.`
+      `Exported ${sortedBins.length} prioritized ${
+        isBbmp ? "BBMP ward" : "campus bin"
+      } assignments to CSV.`
     );
   };
 
   const handleResetDemo = () => {
-    setBins(INITIAL_CAMPUS_BINS);
+    setCampusBins(INITIAL_CAMPUS_BINS);
+    setBbmpWards(INITIAL_BBMP_WARDS);
+    setCampusRecords(HISTORICAL_COLLECTION_RECORDS);
+    setBbmpRecords(BBMP_HISTORICAL_RECORDS);
     setSettings(DEFAULT_SIMULATION_SETTINGS);
-    setRecords(HISTORICAL_COLLECTION_RECORDS);
     setSelectedBinIds([]);
     setIncludeMediumInRoute(false);
     setRouteActive(false);
     setFocusTrigger((n) => n + 1);
-    setToastMessage("Simulation and campus bin telemetry reset to baseline.");
+    setToastMessage("Telemetry, routes, and simulation reset to baseline.");
   };
 
   const hasCustomChanges =
-    bins.some((b) => b.isClearedThisShift) ||
+    campusBins.some((b) => b.isClearedThisShift) ||
+    bbmpWards.some((b) => b.isClearedThisShift) ||
     settings.shift !== DEFAULT_SIMULATION_SETTINGS.shift ||
     settings.dayOfWeek !== DEFAULT_SIMULATION_SETTINGS.dayOfWeek ||
     settings.footfallFactor !== DEFAULT_SIMULATION_SETTINGS.footfallFactor ||
@@ -286,7 +393,7 @@ export function SmartBinDashboard() {
       {/* Sticky SaaS Header */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/95">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-3 py-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-3 py-3.5 xl:flex-row xl:items-center xl:justify-between">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-sm">
                 <Recycle className="h-6 w-6" />
@@ -297,16 +404,52 @@ export function SmartBinDashboard() {
                     SmartBin Analytics
                   </h1>
                   <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                    BMSIT Yelahanka, Bengaluru
+                    {isBbmp
+                      ? "BBMP Bengaluru (Municipal)"
+                      : "BMSIT Yelahanka (Micro)"}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Predictive Waste Collection &amp; Monitoring System for Facility Supervisors
+                  Predictive Waste Collection &amp; Route Optimization System
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {/* Scope Switcher */}
+              <div
+                role="group"
+                aria-label="Deployment Scope Switcher"
+                className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSwitchScope("campus")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition",
+                    !isBbmp
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                  )}
+                >
+                  <GraduationCap className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>BMSIT Campus (Micro)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchScope("bbmp")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition",
+                    isBbmp
+                      ? "bg-slate-900 text-white shadow-sm dark:bg-emerald-600"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                  )}
+                >
+                  <Building2 className="h-3.5 w-3.5 text-sky-400" />
+                  <span>BBMP Bengaluru City (Municipal)</span>
+                </button>
+              </div>
+
               {/* View Switcher */}
               <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900">
                 <button
@@ -320,7 +463,7 @@ export function SmartBinDashboard() {
                   )}
                 >
                   <LayoutDashboard className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>Operations &amp; Dispatch</span>
+                  <span>Operations</span>
                 </button>
                 <button
                   type="button"
@@ -333,7 +476,7 @@ export function SmartBinDashboard() {
                   )}
                 >
                   <History className="h-3.5 w-3.5 text-sky-600" />
-                  <span>Historical Logs &amp; Model</span>
+                  <span>Logs &amp; Model</span>
                 </button>
               </div>
 
@@ -352,18 +495,12 @@ export function SmartBinDashboard() {
                 type="button"
                 onClick={() => setIsDark((prev) => !prev)}
                 aria-label="Toggle color theme"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 {isDark ? (
-                  <>
-                    <Sun className="h-3.5 w-3.5 text-amber-400" />
-                    <span className="hidden sm:inline">Light</span>
-                  </>
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
                 ) : (
-                  <>
-                    <Moon className="h-3.5 w-3.5 text-slate-600" />
-                    <span className="hidden sm:inline">Dark</span>
-                  </>
+                  <Moon className="h-3.5 w-3.5 text-slate-600" />
                 )}
               </button>
             </div>
@@ -378,17 +515,19 @@ export function SmartBinDashboard() {
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Total Monitored Bins
+                {isBbmp ? "Total Wards Monitored" : "Total Monitored Bins"}
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                 <Trash2 className="h-4 w-4" />
               </span>
             </div>
             <p className="mt-2 text-3xl font-extrabold text-slate-900 dark:text-white">
-              {kpiMetrics.totalBins}
+              {kpiMetrics.totalCount}
             </p>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Across 6 active BMSIT campus zones
+              {isBbmp
+                ? "12 Key BBMP Transfer Nodes across Bengaluru"
+                : "Across 6 active BMSIT campus zones"}
             </p>
           </div>
 
@@ -396,24 +535,26 @@ export function SmartBinDashboard() {
           <div
             className={cn(
               "rounded-2xl border p-4 shadow-sm",
-              kpiMetrics.highBins > 0
+              kpiMetrics.highCount > 0
                 ? "border-red-200 bg-red-50/40 dark:border-red-900/50 dark:bg-red-950/20"
                 : "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-950/20"
             )}
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Immediate Collection Needed
+                {isBbmp
+                  ? "Critical Overload Points"
+                  : "Immediate Collection Needed"}
               </span>
               <span
                 className={cn(
                   "flex h-8 w-8 items-center justify-center rounded-lg",
-                  kpiMetrics.highBins > 0
+                  kpiMetrics.highCount > 0
                     ? "bg-red-500/15 text-red-600 dark:text-red-400"
                     : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                 )}
               >
-                {kpiMetrics.highBins > 0 ? (
+                {kpiMetrics.highCount > 0 ? (
                   <AlertTriangle className="h-4 w-4" />
                 ) : (
                   <CheckCircle2 className="h-4 w-4" />
@@ -423,18 +564,25 @@ export function SmartBinDashboard() {
             <p
               className={cn(
                 "mt-2 text-3xl font-extrabold",
-                kpiMetrics.highBins > 0
+                kpiMetrics.highCount > 0
                   ? "text-red-600 dark:text-red-400"
                   : "text-emerald-600 dark:text-emerald-400"
               )}
             >
-              {kpiMetrics.highBins}{" "}
+              {kpiMetrics.highCount}{" "}
               <span className="text-sm font-bold">
-                {kpiMetrics.highBins === 1 ? "Bin" : "Bins"}
+                {isBbmp
+                  ? kpiMetrics.highCount === 1
+                    ? "Ward"
+                    : "Wards"
+                  : kpiMetrics.highCount === 1
+                  ? "Bin"
+                  : "Bins"}
               </span>
             </p>
             <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-              High Priority (&ge;80% fill) • {kpiMetrics.mediumBins} Medium watch
+              High Priority (&ge;80% fill) • {kpiMetrics.mediumCount} Medium •{" "}
+              {kpiMetrics.lowCount} Low
             </p>
           </div>
 
@@ -442,7 +590,9 @@ export function SmartBinDashboard() {
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Average Predicted Fill Level
+                {isBbmp
+                  ? "Average Ward Fill Level"
+                  : "Average Predicted Fill Level"}
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
                 <Gauge className="h-4 w-4" />
@@ -452,7 +602,8 @@ export function SmartBinDashboard() {
               {kpiMetrics.avgFill}%
             </p>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {kpiMetrics.totalWeightKg} kg projected total campus load
+              {kpiMetrics.totalLoad} {isBbmp ? "Tonnes" : "kg"} projected active
+              load
             </p>
           </div>
 
@@ -460,17 +611,23 @@ export function SmartBinDashboard() {
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 shadow-sm dark:border-emerald-900/50 dark:bg-emerald-950/20">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-                Daily Fuel &amp; CO₂ Savings
+                {isBbmp
+                  ? "Est. Daily Diesel & CO₂ Savings"
+                  : "Daily Fuel & CO₂ Savings"}
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                 <Leaf className="h-4 w-4" />
               </span>
             </div>
             <p className="mt-2 text-3xl font-extrabold text-emerald-700 dark:text-emerald-300">
-              {kpiMetrics.savingsPct}%
+              {isBbmp
+                ? `${kpiMetrics.fuelSavedLiters} L`
+                : `${kpiMetrics.savingsPct}%`}
             </p>
             <p className="mt-1 text-xs text-emerald-700/80 dark:text-emerald-400/80">
-              ~{kpiMetrics.co2SavedKg} kg CO₂ cut by skipping low-fill bins
+              {isBbmp
+                ? `${kpiMetrics.co2SavedKg} kg (${kpiMetrics.co2SavedTonnes} t) CO₂ cut by skipping <50% wards`
+                : `~${kpiMetrics.co2SavedKg} kg CO₂ cut by skipping low-fill bins`}
             </p>
           </div>
         </section>
@@ -482,11 +639,15 @@ export function SmartBinDashboard() {
               <div className="flex items-center gap-2">
                 <BarChart3 className="h-4 w-4 text-sky-600" />
                 <h2 className="text-sm font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
-                  Live Predictive Forecast Simulator
+                  {isBbmp
+                    ? "BBMP Municipal Forecast & Surge Simulator"
+                    : "Live Predictive Forecast Simulator"}
                 </h2>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Adjust shift, day, campus footfall, or event surge scenarios to watch bin fill predictions and priority tiers adapt in real time.
+                {isBbmp
+                  ? "Adjust shift, day of week, urban activity, or city surge modes to predict ward transfer saturation in real time."
+                  : "Adjust shift, day, campus footfall, or event surge scenarios to watch bin fill predictions and priority tiers adapt in real time."}
               </p>
             </div>
 
@@ -541,7 +702,10 @@ export function SmartBinDashboard() {
                       setSettings((s) => ({
                         ...s,
                         dayOfWeek: day,
-                        weekendSurge: day === "Sat" || day === "Sun" ? true : s.weekendSurge,
+                        weekendSurge:
+                          day === "Sat" || day === "Sun"
+                            ? true
+                            : s.weekendSurge,
                       }))
                     }
                     className={cn(
@@ -557,12 +721,14 @@ export function SmartBinDashboard() {
               </div>
             </div>
 
-            {/* Footfall Multiplier Slider */}
+            {/* Activity / Footfall Multiplier Slider */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
                 <span className="flex items-center gap-1.5">
                   <Users className="h-3.5 w-3.5 text-slate-400" />
-                  <span>Campus Footfall Factor</span>
+                  <span>
+                    {isBbmp ? "Urban Activity Factor" : "Campus Footfall Factor"}
+                  </span>
                 </span>
                 <span className="rounded-md bg-sky-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-700 dark:text-sky-300">
                   {Math.round(settings.footfallFactor * 100)}%
@@ -580,7 +746,7 @@ export function SmartBinDashboard() {
                     footfallFactor: parseFloat(e.target.value),
                   }))
                 }
-                aria-label="Campus Footfall Factor"
+                aria-label="Activity Factor"
                 className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-slate-200 accent-sky-600 dark:bg-slate-800"
               />
               <div className="flex justify-between text-[10px] text-slate-400">
@@ -631,7 +797,7 @@ export function SmartBinDashboard() {
                   )}
                 >
                   <PartyPopper className="h-3.5 w-3.5" />
-                  <span>Campus Fest</span>
+                  <span>{isBbmp ? "City Festival" : "Campus Fest"}</span>
                 </button>
               </div>
             </div>
@@ -643,6 +809,10 @@ export function SmartBinDashboard() {
             {/* Interactive Map & Dynamic Route Optimization */}
             <div ref={mapSectionRef}>
               <MapAndRouteSection
+                scope={scope}
+                center={activeCenter}
+                defaultZoom={activeZoom}
+                depot={activeDepot}
                 bins={predictedBins}
                 optimizedRoute={activeRoute}
                 includeMediumInRoute={includeMediumInRoute}
@@ -658,13 +828,16 @@ export function SmartBinDashboard() {
 
             {/* 24-Hour Accumulation Chart */}
             <AccumulationChart
+              scope={scope}
               data={hourlyForecast}
+              seriesConfigs={activeChartSeries}
               weekendSurge={settings.weekendSurge}
               campusFestMode={settings.campusFestMode}
             />
 
             {/* Tabular Dispatch Schedule */}
             <DispatchTable
+              scope={scope}
               bins={predictedBins}
               selectedBinIds={selectedBinIds}
               onToggleSelectBin={handleToggleSelectBin}
@@ -674,7 +847,8 @@ export function SmartBinDashboard() {
           </>
         ) : (
           <HistoricalLogsPanel
-            records={records}
+            scope={scope}
+            records={activeRecords}
             predictedBins={predictedBins}
           />
         )}

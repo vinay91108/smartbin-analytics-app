@@ -13,11 +13,20 @@ import {
   CheckCircle2,
   MapPin,
 } from "lucide-react";
-import { OptimizedRouteResult, PredictedBin } from "@/types/smartbin";
+import {
+  AppScope,
+  CampusDepot,
+  OptimizedRouteResult,
+  PredictedBin,
+} from "@/types/smartbin";
 import { CampusMapWrapper } from "./CampusMapWrapper";
 import { cn } from "@/lib/utils";
 
 interface MapAndRouteSectionProps {
+  scope: AppScope;
+  center: [number, number];
+  defaultZoom: number;
+  depot: CampusDepot;
   bins: PredictedBin[];
   optimizedRoute: OptimizedRouteResult | null;
   includeMediumInRoute: boolean;
@@ -31,6 +40,10 @@ interface MapAndRouteSectionProps {
 }
 
 export function MapAndRouteSection({
+  scope,
+  center,
+  defaultZoom,
+  depot,
   bins,
   optimizedRoute,
   includeMediumInRoute,
@@ -42,6 +55,7 @@ export function MapAndRouteSection({
   focusTrigger,
   onRecenterMap,
 }: MapAndRouteSectionProps) {
+  const isBbmp = scope === "bbmp";
   const highCount = bins.filter((b) => b.priorityTier === "High").length;
   const mediumCount = bins.filter((b) => b.priorityTier === "Medium").length;
 
@@ -52,14 +66,20 @@ export function MapAndRouteSection({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              Campus Collection Map &amp; Route Optimizer
+              {isBbmp
+                ? "BBMP Bengaluru Ward Transfer Map & Compactor Route"
+                : "Campus Collection Map & Route Optimizer"}
             </h2>
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              BMSIT Yelahanka, Bengaluru (13.1332° N, 77.5683° E)
+              {isBbmp
+                ? "Bengaluru Municipal Grid (12.9716° N, 77.5946° E)"
+                : "BMSIT Yelahanka, Bengaluru (13.1332° N, 77.5683° E)"}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Click any pin to inspect predicted fill, waste category, and last cleared timestamp, or generate an optimal Nearest-Neighbor TSP route from the Depot.
+            {isBbmp
+              ? "Click any ward transfer pin for TPD capacity and Wet/Dry/Inert breakdown, or optimize a compactor truck route from BBMP North Transfer Facility."
+              : "Click any pin to inspect predicted fill, waste category, and last cleared timestamp, or generate an optimal Nearest-Neighbor TSP route from the Depot."}
           </p>
         </div>
 
@@ -93,6 +113,10 @@ export function MapAndRouteSection({
         {/* Map Column */}
         <div className="lg:col-span-2">
           <CampusMapWrapper
+            scope={scope}
+            center={center}
+            defaultZoom={defaultZoom}
+            depot={depot}
             bins={bins}
             optimizedRoute={optimizedRoute}
             onMarkCollected={onMarkCollected}
@@ -107,10 +131,14 @@ export function MapAndRouteSection({
               <div>
                 <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
                   <Route className="h-4 w-4 text-sky-500" />
-                  <span>Dynamic Route Planner</span>
+                  <span>
+                    {isBbmp
+                      ? "Compactor Truck Route Planner"
+                      : "Dynamic Route Planner"}
+                  </span>
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Greedy Nearest-Neighbor TSP starting &amp; ending at Central Depot
+                  Nearest-Neighbor TSP from {depot.name}
                 </p>
               </div>
               {optimizedRoute && (
@@ -118,7 +146,6 @@ export function MapAndRouteSection({
                   type="button"
                   onClick={onClearRoute}
                   className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                  title="Clear route overlay"
                 >
                   <RotateCcw className="h-3 w-3" />
                   <span>Clear</span>
@@ -130,7 +157,9 @@ export function MapAndRouteSection({
             <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium text-slate-700 dark:text-slate-300">
-                  High Priority bins (auto-included)
+                  {isBbmp
+                    ? "Critical Overload Wards (auto-included)"
+                    : "High Priority bins (auto-included)"}
                 </span>
                 <span className="rounded-full bg-red-500/15 px-2 py-0.5 font-bold text-red-700 dark:text-red-300">
                   {highCount}
@@ -139,7 +168,7 @@ export function MapAndRouteSection({
 
               <label className="flex cursor-pointer items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-slate-700 dark:text-slate-300">
-                  Include Medium Priority bins ({mediumCount})
+                  Include Medium Priority ({mediumCount})
                 </span>
                 <input
                   type="checkbox"
@@ -151,7 +180,7 @@ export function MapAndRouteSection({
 
               {selectedBinIds.length > 0 && (
                 <p className="text-[11px] font-medium text-sky-600 dark:text-sky-400">
-                  + {selectedBinIds.length} custom bin(s) checked in Dispatch Table
+                  + {selectedBinIds.length} custom node(s) checked in Dispatch Table
                 </p>
               )}
             </div>
@@ -173,10 +202,16 @@ export function MapAndRouteSection({
                   <div className="rounded-lg border border-emerald-500/30 bg-emerald-50 p-3 text-xs text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
                     <div className="flex items-center gap-1.5 font-bold">
                       <CheckCircle2 className="h-4 w-4 shrink-0" />
-                      <span>No bins currently require dispatch!</span>
+                      <span>
+                        {isBbmp
+                          ? "No wards currently overloaded!"
+                          : "No bins currently require dispatch!"}
+                      </span>
                     </div>
                     <p className="mt-1">
-                      All {optimizedRoute.totalBinsCount} bins are below priority thresholds. 100% of routine trip fuel &amp; CO₂ saved.
+                      All {optimizedRoute.totalBinsCount}{" "}
+                      {isBbmp ? "wards" : "bins"} are below dispatch thresholds.
+                      100% routine trip diesel &amp; CO₂ saved.
                     </p>
                   </div>
                 ) : (
@@ -199,13 +234,13 @@ export function MapAndRouteSection({
                       <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-2.5 dark:border-emerald-900/50 dark:bg-emerald-950/30">
                         <div className="flex items-center gap-1 text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-400">
                           <Fuel className="h-3 w-3" />
-                          <span>Fuel Saved</span>
+                          <span>{isBbmp ? "Diesel" : "Fuel"}</span>
                         </div>
                         <p className="mt-0.5 text-sm font-extrabold text-emerald-700 dark:text-emerald-300">
-                          {optimizedRoute.fuelSavedPct}%
+                          {optimizedRoute.fuelSavedLiters} L
                         </p>
                         <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80">
-                          {optimizedRoute.fuelSavedLiters} L saved
+                          {optimizedRoute.fuelSavedPct}% saved
                         </p>
                       </div>
 
@@ -215,7 +250,9 @@ export function MapAndRouteSection({
                           <span>CO₂ Cut</span>
                         </div>
                         <p className="mt-0.5 text-sm font-extrabold text-emerald-700 dark:text-emerald-300">
-                          {optimizedRoute.co2SavedKg} kg
+                          {optimizedRoute.co2SavedKg >= 1000
+                            ? `${optimizedRoute.co2SavedTonnes} t`
+                            : `${optimizedRoute.co2SavedKg} kg`}
                         </p>
                         <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80">
                           -{optimizedRoute.co2SavedPct}% emissions
@@ -227,8 +264,9 @@ export function MapAndRouteSection({
                     <div className="flex items-center justify-between rounded-lg bg-slate-200/60 px-3 py-1.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                       <span>
                         Servicing {optimizedRoute.servicedBinsCount} of{" "}
-                        {optimizedRoute.totalBinsCount} bins (
-                        {optimizedRoute.skippedBinsCount} deferred)
+                        {optimizedRoute.totalBinsCount}{" "}
+                        {isBbmp ? "wards" : "bins"} (
+                        {optimizedRoute.skippedBinsCount} skipped)
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <Clock className="h-3 w-3 text-sky-500" />
@@ -237,7 +275,7 @@ export function MapAndRouteSection({
                     </div>
 
                     {/* Step-by-step Turn Sequence */}
-                    <div className="max-h-[190px] space-y-1.5 overflow-y-auto pr-1">
+                    <div className="max-h-[195px] space-y-1.5 overflow-y-auto pr-1">
                       {optimizedRoute.stops.map((stop, idx) => (
                         <div
                           key={`${stop.id}-${stop.stepNumber}`}
@@ -300,7 +338,8 @@ export function MapAndRouteSection({
                   No route generated yet
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  Click &ldquo;Generate Optimized Collection Route&rdquo; to compute the shortest pickup path and fuel/CO₂ savings.
+                  Click &ldquo;Generate Optimized Collection Route&rdquo; to compute the shortest{" "}
+                  {isBbmp ? "compactor truck path" : "pickup path"} and diesel/CO₂ savings.
                 </p>
               </div>
             )}

@@ -12,16 +12,18 @@ import {
   useMap,
 } from "react-leaflet";
 import {
-  BMSIT_CENTER,
-  CAMPUS_DEPOT,
-} from "@/lib/campus-data";
-import {
+  AppScope,
+  CampusDepot,
   OptimizedRouteResult,
   PredictedBin,
   PriorityTier,
 } from "@/types/smartbin";
 
 interface CampusLeafletMapProps {
+  scope: AppScope;
+  center: [number, number];
+  defaultZoom: number;
+  depot: CampusDepot;
   bins: PredictedBin[];
   optimizedRoute: OptimizedRouteResult | null;
   onMarkCollected: (binId: string) => void;
@@ -56,7 +58,7 @@ function getTierColors(tier: PriorityTier) {
   };
 }
 
-function createDepotIcon() {
+function createDepotIcon(label: string) {
   return L.divIcon({
     className: "smartbin-depot-icon",
     html: `
@@ -76,10 +78,10 @@ function createDepotIcon() {
         transform:translate(-50%, -50%);
       ">
         <span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:#38bdf8;"></span>
-        <span>DEPOT</span>
+        <span>${label}</span>
       </div>
     `,
-    iconSize: [74, 28],
+    iconSize: [86, 28],
     iconAnchor: [0, 0],
     popupAnchor: [0, -16],
   });
@@ -147,7 +149,6 @@ function createBinIcon(
 }
 
 function createDirectionArrowIcon(bearingDeg: number) {
-  // SVG arrow points north (0 deg) by default, rotate clockwise by bearingDeg
   return L.divIcon({
     className: "smartbin-arrow-icon",
     html: `
@@ -175,10 +176,18 @@ function createDirectionArrowIcon(bearingDeg: number) {
 }
 
 function MapViewportController({
+  scope,
+  center,
+  defaultZoom,
+  depot,
   bins,
   optimizedRoute,
   focusTrigger,
 }: {
+  scope: AppScope;
+  center: [number, number];
+  defaultZoom: number;
+  depot: CampusDepot;
   bins: PredictedBin[];
   optimizedRoute: OptimizedRouteResult | null;
   focusTrigger: number;
@@ -187,7 +196,7 @@ function MapViewportController({
 
   useEffect(() => {
     const points: [number, number][] = [
-      [CAMPUS_DEPOT.location.lat, CAMPUS_DEPOT.location.lng],
+      [depot.location.lat, depot.location.lng],
     ];
     if (optimizedRoute && optimizedRoute.stops.length > 1) {
       optimizedRoute.stops.forEach((s) => {
@@ -201,31 +210,40 @@ function MapViewportController({
 
     if (points.length > 1) {
       const bounds = L.latLngBounds(points);
-      map.fitBounds(bounds, { padding: [38, 38], maxZoom: 17 });
+      map.fitBounds(bounds, {
+        padding: [36, 36],
+        maxZoom: scope === "bbmp" ? 13 : 17,
+      });
     } else {
-      map.setView(BMSIT_CENTER, 17);
+      map.setView(center, defaultZoom);
     }
-  }, [map, bins, optimizedRoute, focusTrigger]);
+  }, [map, scope, center, defaultZoom, depot, bins, optimizedRoute, focusTrigger]);
 
   return null;
 }
 
 export default function CampusLeafletMap({
+  scope,
+  center,
+  defaultZoom,
+  depot,
   bins,
   optimizedRoute,
   onMarkCollected,
   focusTrigger,
 }: CampusLeafletMapProps) {
-  const depotIcon = useMemo(() => createDepotIcon(), []);
+  const depotIcon = useMemo(
+    () => createDepotIcon(scope === "bbmp" ? "BBMP HUB" : "DEPOT"),
+    [scope]
+  );
 
-  // Map binId -> stop step number (e.g. 1, 2, 3...) excluding depot start/end
   const routeOrderMap = useMemo(() => {
     const map = new Map<string, number>();
     if (!optimizedRoute) return map;
-    let binOrder = 1;
+    let order = 1;
     optimizedRoute.stops.forEach((stop) => {
       if (!stop.isDepot) {
-        map.set(stop.id, binOrder++);
+        map.set(stop.id, order++);
       }
     });
     return map;
@@ -262,10 +280,10 @@ export default function CampusLeafletMap({
   }, [optimizedRoute]);
 
   return (
-    <div className="relative h-[460px] w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+    <div className="relative h-[470px] w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
       <MapContainer
-        center={BMSIT_CENTER}
-        zoom={17}
+        center={center}
+        zoom={defaultZoom}
         scrollWheelZoom={true}
         className="z-0 h-full w-full"
       >
@@ -275,12 +293,15 @@ export default function CampusLeafletMap({
         />
 
         <MapViewportController
+          scope={scope}
+          center={center}
+          defaultZoom={defaultZoom}
+          depot={depot}
           bins={bins}
           optimizedRoute={optimizedRoute}
           focusTrigger={focusTrigger}
         />
 
-        {/* Route Polyline */}
         {routeCoordinates.length > 1 && (
           <>
             <Polyline
@@ -303,7 +324,6 @@ export default function CampusLeafletMap({
           </>
         )}
 
-        {/* Directional Arrow Indicators along Route Segments */}
         {segmentMidpoints.map((arrow) => (
           <Marker
             key={arrow.key}
@@ -313,36 +333,32 @@ export default function CampusLeafletMap({
           />
         ))}
 
-        {/* Central Campus Waste Handling Depot */}
+        {/* Base Depot Marker */}
         <Marker
-          position={[CAMPUS_DEPOT.location.lat, CAMPUS_DEPOT.location.lng]}
+          position={[depot.location.lat, depot.location.lng]}
           icon={depotIcon}
         >
           <Popup>
-            <div className="min-w-[200px] space-y-1.5 text-slate-800">
+            <div className="min-w-[210px] space-y-1.5 text-slate-800">
               <div className="flex items-center justify-between gap-2">
                 <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold uppercase text-sky-300">
-                  Start / End Hub
+                  Base Dispatch Hub
                 </span>
                 <span className="font-mono text-[11px] text-slate-500">
-                  {CAMPUS_DEPOT.id}
+                  {depot.id}
                 </span>
               </div>
-              <p className="text-sm font-bold leading-snug">
-                {CAMPUS_DEPOT.name}
-              </p>
-              <p className="text-xs text-slate-600">
-                BMSIT Yelahanka Campus — Dispatch &amp; Sorting Bay
-              </p>
+              <p className="text-sm font-bold leading-snug">{depot.name}</p>
+              <p className="text-xs text-slate-600">{depot.subtitle}</p>
               <p className="font-mono text-[11px] text-slate-500">
-                {CAMPUS_DEPOT.location.lat.toFixed(4)}° N,{" "}
-                {CAMPUS_DEPOT.location.lng.toFixed(4)}° E
+                {depot.location.lat.toFixed(4)}° N,{" "}
+                {depot.location.lng.toFixed(4)}° E
               </p>
             </div>
           </Popup>
         </Marker>
 
-        {/* Campus Bin Markers */}
+        {/* Bins / Ward Transfer Stations */}
         {bins.map((bin) => {
           const orderNumber = routeOrderMap.get(bin.id) ?? null;
           const colors = getTierColors(bin.priorityTier);
@@ -354,7 +370,7 @@ export default function CampusLeafletMap({
               icon={createBinIcon(bin, orderNumber)}
             >
               <Popup>
-                <div className="min-w-[230px] space-y-2 text-slate-800">
+                <div className="min-w-[245px] space-y-2 text-slate-800">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[11px] font-bold text-slate-500">
                       {bin.id}
@@ -371,7 +387,9 @@ export default function CampusLeafletMap({
                       {bin.zoneName}
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      {bin.zoneCategory}
+                      {bin.subZoneLabel
+                        ? `${bin.subZoneLabel} • ${bin.zoneCategory}`
+                        : bin.zoneCategory}
                     </p>
                   </div>
 
@@ -386,18 +404,34 @@ export default function CampusLeafletMap({
                     </div>
                     <div>
                       <span className="block text-[10px] font-medium text-slate-500">
-                        Est. Weight
+                        {bin.scope === "bbmp" ? "Est. Load / Cap." : "Est. Weight"}
                       </span>
                       <span className="text-sm font-extrabold text-slate-900">
-                        {bin.predictedWeightKg} kg
+                        {bin.predictedLoad} {bin.loadUnit}
+                        {bin.scope === "bbmp"
+                          ? ` / ${bin.capacityValue} TPD`
+                          : ""}
                       </span>
                     </div>
                   </div>
 
+                  {bin.wasteBreakdown && (
+                    <div className="rounded-lg border border-slate-200 bg-white p-2 text-[11px]">
+                      <p className="mb-1 font-semibold text-slate-700">
+                        Waste Composition Breakdown
+                      </p>
+                      <div className="flex justify-between text-slate-600">
+                        <span>Wet: {bin.wasteBreakdown.wetOrganicPct}%</span>
+                        <span>Dry: {bin.wasteBreakdown.dryRecyclablePct}%</span>
+                        <span>Inert: {bin.wasteBreakdown.domesticInertPct}%</span>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="space-y-1 text-xs text-slate-600">
                     <p>
                       <span className="font-semibold text-slate-800">
-                        Waste Type:
+                        Stream:
                       </span>{" "}
                       {bin.wasteType}
                     </p>
@@ -422,6 +456,8 @@ export default function CampusLeafletMap({
                   >
                     {bin.predictedFillPct === 0
                       ? "Cleared (0%)"
+                      : bin.scope === "bbmp"
+                      ? "Dispatch Compactor & Clear (0%)"
                       : "Mark as Collected (Reset to 0%)"}
                   </button>
                 </div>
