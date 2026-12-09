@@ -8,6 +8,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  Cpu,
   Flame,
   Gauge,
   GraduationCap,
@@ -58,8 +59,9 @@ import { MapAndRouteSection } from "./MapAndRouteSection";
 import { AccumulationChart } from "./AccumulationChart";
 import { DispatchTable } from "./DispatchTable";
 import { HistoricalLogsPanel } from "./HistoricalLogsPanel";
+import { MlDiagnosticsView } from "./MlDiagnosticsView";
 
-type ActiveView = "operations" | "history";
+type ActiveView = "operations" | "diagnostics" | "history";
 
 const DAYS: DayOfWeek[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SHIFTS: ShiftType[] = ["Morning", "Afternoon", "Evening"];
@@ -181,8 +183,8 @@ export function SmartBinDashboard() {
     setFocusTrigger((n) => n + 1);
     setToastMessage(
       nextScope === "bbmp"
-        ? "Switched to BBMP Bengaluru City (Municipal) — 12 Ward Transfer Nodes loaded."
-        : "Switched to BMSIT Campus (Micro) — 10 Campus Bins loaded."
+        ? "Switched to BBMP Bengaluru City — 10 Ward Transfer Points loaded."
+        : "Switched to BMSIT Campus — 10 Campus Bins loaded."
     );
   };
 
@@ -252,7 +254,7 @@ export function SmartBinDashboard() {
     if (computedRoute.servicedBinsCount === 0) {
       setToastMessage(
         isBbmp
-          ? "All 12 BBMP wards are below priority thresholds — 0 compactor trips needed."
+          ? "All 10 BBMP wards are below priority thresholds — 0 compactor trips needed."
           : "All bins are below priority thresholds — 0 pickups needed right now!"
       );
     } else {
@@ -290,9 +292,8 @@ export function SmartBinDashboard() {
           "BBMP Zone",
           "Corridor Category",
           "Capacity (TPD)",
-          "Wet/Organic (%)",
-          "Dry/Recyclable (%)",
-          "Domestic Inert (%)",
+          "Wet (%)",
+          "Dry (%)",
           "Predicted Fill (%)",
           "Predicted Load (Tonnes)",
           "Priority Tier",
@@ -321,7 +322,6 @@ export function SmartBinDashboard() {
             b.capacityValue,
             b.wasteBreakdown?.wetOrganicPct ?? 0,
             b.wasteBreakdown?.dryRecyclablePct ?? 0,
-            b.wasteBreakdown?.domesticInertPct ?? 0,
             b.predictedFillPct,
             b.predictedLoad,
             b.priorityTier,
@@ -433,7 +433,7 @@ export function SmartBinDashboard() {
                   )}
                 >
                   <GraduationCap className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>BMSIT Campus (Micro)</span>
+                  <span>BMSIT Campus</span>
                 </button>
                 <button
                   type="button"
@@ -446,7 +446,7 @@ export function SmartBinDashboard() {
                   )}
                 >
                   <Building2 className="h-3.5 w-3.5 text-sky-400" />
-                  <span>BBMP Bengaluru City (Municipal)</span>
+                  <span>BBMP Bengaluru City</span>
                 </button>
               </div>
 
@@ -467,6 +467,19 @@ export function SmartBinDashboard() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setActiveView("diagnostics")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition",
+                    activeView === "diagnostics"
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                  )}
+                >
+                  <Cpu className="h-3.5 w-3.5 text-purple-600" />
+                  <span>ML Model Diagnostics</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setActiveView("history")}
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition",
@@ -476,7 +489,7 @@ export function SmartBinDashboard() {
                   )}
                 >
                   <History className="h-3.5 w-3.5 text-sky-600" />
-                  <span>Logs &amp; Model</span>
+                  <span>Logs</span>
                 </button>
               </div>
 
@@ -526,7 +539,7 @@ export function SmartBinDashboard() {
             </p>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {isBbmp
-                ? "12 Key BBMP Transfer Nodes across Bengaluru"
+                ? "10 Key BBMP Ward Transfer Points across Bengaluru"
                 : "Across 6 active BMSIT campus zones"}
             </p>
           </div>
@@ -804,7 +817,7 @@ export function SmartBinDashboard() {
           </div>
         </section>
 
-        {activeView === "operations" ? (
+        {activeView === "operations" && (
           <>
             {/* Interactive Map & Dynamic Route Optimization */}
             <div ref={mapSectionRef}>
@@ -845,7 +858,11 @@ export function SmartBinDashboard() {
               onExportCsv={handleExportCsv}
             />
           </>
-        ) : (
+        )}
+
+        {activeView === "diagnostics" && <MlDiagnosticsView />}
+
+        {activeView === "history" && (
           <HistoricalLogsPanel
             scope={scope}
             records={activeRecords}

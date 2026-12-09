@@ -34,7 +34,6 @@ export interface CampusDepot {
 export interface WasteBreakdown {
   wetOrganicPct: number;
   dryRecyclablePct: number;
-  domesticInertPct: number;
 }
 
 export interface BinLagStats {

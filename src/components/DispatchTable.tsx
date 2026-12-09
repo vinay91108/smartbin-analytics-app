@@ -99,7 +99,7 @@ export function DispatchTable({
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             {isBbmp
-              ? "Municipal transfer stations ranked by predicted fill %, daily TPD load, and Wet/Dry/Inert breakdown."
+              ? "Municipal transfer stations ranked by predicted fill %, daily TPD load, and Wet % vs Dry % breakdown."
               : "Bins ranked by predicted fill level. Check rows to force-include them in route optimization, or mark bins collected after servicing."}
           </p>
         </div>
@@ -248,33 +248,25 @@ export function DispatchTable({
                           </span>
                           <span className="text-slate-500">{bin.wasteType}</span>
                         </div>
-                        <div className="flex h-1.5 w-44 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                        <div className="flex h-2 w-44 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
                           <div
                             className="bg-emerald-500"
                             style={{
                               width: `${bin.wasteBreakdown.wetOrganicPct}%`,
                             }}
-                            title={`Wet/Organic: ${bin.wasteBreakdown.wetOrganicPct}%`}
+                            title={`Wet: ${bin.wasteBreakdown.wetOrganicPct}%`}
                           />
                           <div
                             className="bg-sky-500"
                             style={{
                               width: `${bin.wasteBreakdown.dryRecyclablePct}%`,
                             }}
-                            title={`Dry/Recyclable: ${bin.wasteBreakdown.dryRecyclablePct}%`}
-                          />
-                          <div
-                            className="bg-slate-400"
-                            style={{
-                              width: `${bin.wasteBreakdown.domesticInertPct}%`,
-                            }}
-                            title={`Inert: ${bin.wasteBreakdown.domesticInertPct}%`}
+                            title={`Dry: ${bin.wasteBreakdown.dryRecyclablePct}%`}
                           />
                         </div>
-                        <p className="text-[10px] text-slate-500">
-                          Wet {bin.wasteBreakdown.wetOrganicPct}% • Dry{" "}
-                          {bin.wasteBreakdown.dryRecyclablePct}% • Inert{" "}
-                          {bin.wasteBreakdown.domesticInertPct}%
+                        <p className="text-[10px] font-medium text-slate-500">
+                          Wet {bin.wasteBreakdown.wetOrganicPct}% vs Dry{" "}
+                          {bin.wasteBreakdown.dryRecyclablePct}%
                         </p>
                       </div>
                     ) : (

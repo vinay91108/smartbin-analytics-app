@@ -78,7 +78,7 @@ export function MapAndRouteSection({
           </div>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             {isBbmp
-              ? "Click any ward transfer pin for TPD capacity and Wet/Dry/Inert breakdown, or optimize a compactor truck route from BBMP North Transfer Facility."
+              ? "Click any ward transfer pin for TPD capacity and Wet % vs Dry % breakdown, or optimize a compactor truck route from BBMP North Transfer Facility."
               : "Click any pin to inspect predicted fill, waste category, and last cleared timestamp, or generate an optimal Nearest-Neighbor TSP route from the Depot."}
           </p>
         </div>

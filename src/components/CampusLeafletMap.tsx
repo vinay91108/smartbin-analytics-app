@@ -418,12 +418,25 @@ export default function CampusLeafletMap({
                   {bin.wasteBreakdown && (
                     <div className="rounded-lg border border-slate-200 bg-white p-2 text-[11px]">
                       <p className="mb-1 font-semibold text-slate-700">
-                        Waste Composition Breakdown
+                        Waste Breakdown (Wet % vs Dry %)
                       </p>
-                      <div className="flex justify-between text-slate-600">
+                      <div className="mb-1 flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                        <div
+                          style={{
+                            width: `${bin.wasteBreakdown.wetOrganicPct}%`,
+                            backgroundColor: "#10b981",
+                          }}
+                        />
+                        <div
+                          style={{
+                            width: `${bin.wasteBreakdown.dryRecyclablePct}%`,
+                            backgroundColor: "#0ea5e9",
+                          }}
+                        />
+                      </div>
+                      <div className="flex justify-between font-medium text-slate-600">
                         <span>Wet: {bin.wasteBreakdown.wetOrganicPct}%</span>
                         <span>Dry: {bin.wasteBreakdown.dryRecyclablePct}%</span>
-                        <span>Inert: {bin.wasteBreakdown.domesticInertPct}%</span>
                       </div>
                     </div>
                   )}
