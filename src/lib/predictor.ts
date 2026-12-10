@@ -182,7 +182,11 @@ export function predictBinState(
     shiftDelta +
     Math.max(-4, lagAnchorDelta);
 
-  const predictedFillPct = Math.min(100, Math.max(5, Math.round(rawPredicted)));
+  const basePredictedPct = Math.min(100, Math.max(5, Math.round(rawPredicted)));
+  const predictedFillPct =
+    bin.forcedPriorityFillPct !== undefined
+      ? Math.min(100, Math.max(85, basePredictedPct, bin.forcedPriorityFillPct))
+      : basePredictedPct;
   const predictedLoad = Number(
     ((predictedFillPct / 100) * bin.capacityValue).toFixed(1)
   );

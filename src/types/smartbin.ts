@@ -1,5 +1,7 @@
 export type AppScope = "campus" | "bbmp";
 
+export type UserRole = "supervisor" | "driver" | "hotel";
+
 export type PriorityTier = "High" | "Medium" | "Low";
 
 export type ShiftType = "Morning" | "Afternoon" | "Evening";
@@ -60,6 +62,8 @@ export interface CampusBin {
   location: GeoPoint;
   lagStats: BinLagStats;
   isClearedThisShift?: boolean;
+  forcedPriorityFillPct?: number;
+  hasPickupNotice?: boolean;
 }
 
 export interface SimulationSettings {
@@ -147,4 +151,60 @@ export interface ChartSeriesConfig {
   key: ZoneCategory;
   label: string;
   color: string;
+}
+
+export interface BulkEstablishment {
+  id: string;
+  name: string;
+  linkedNodeId: string;
+  linkedScope: AppScope;
+  wardOrZoneLabel: string;
+  categoryLabel: string;
+}
+
+export interface PickupNotice {
+  id: string;
+  establishmentId: string;
+  establishmentName: string;
+  linkedNodeId: string;
+  wardOrZone: string;
+  reportedFillPct: number;
+  timestamp: string;
+}
+
+export type DriverStopStatus = "pending" | "collected" | "flagged";
+
+export interface DispatchedDriverRoute {
+  dispatchId: string;
+  vehicleId: string;
+  scope: AppScope;
+  dispatchedAt: string;
+  route: OptimizedRouteResult;
+  stopStatuses: Record<string, DriverStopStatus>;
+}
+
+export interface SupervisorAlert {
+  id: string;
+  establishmentName: string;
+  linkedNodeId: string;
+  wardOrZone: string;
+  reportedFillPct: number;
+  timestamp: string;
+  read: boolean;
+}
+
+export type ViolationType = "Unreported Overflow" | "False Pickup Alert";
+
+export type FineStatus = "Unpaid" | "Paid";
+
+export interface ComplianceFineRecord {
+  id: string;
+  establishmentName: string;
+  linkedNodeId: string;
+  wardOrZone: string;
+  violationType: ViolationType;
+  reason: string;
+  fineAmountInr: number;
+  timestamp: string;
+  status: FineStatus;
 }

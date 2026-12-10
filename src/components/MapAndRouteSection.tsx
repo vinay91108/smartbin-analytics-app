@@ -12,10 +12,13 @@ import {
   RotateCcw,
   CheckCircle2,
   MapPin,
+  Send,
+  Truck,
 } from "lucide-react";
 import {
   AppScope,
   CampusDepot,
+  DispatchedDriverRoute,
   OptimizedRouteResult,
   PredictedBin,
 } from "@/types/smartbin";
@@ -29,10 +32,13 @@ interface MapAndRouteSectionProps {
   depot: CampusDepot;
   bins: PredictedBin[];
   optimizedRoute: OptimizedRouteResult | null;
+  dispatchedDriverRoute: DispatchedDriverRoute | null;
   includeMediumInRoute: boolean;
   onToggleIncludeMedium: (val: boolean) => void;
   selectedBinIds: string[];
   onGenerateRoute: () => void;
+  onSendRouteToDriver: () => void;
+  onOpenDriverPortal: () => void;
   onClearRoute: () => void;
   onMarkCollected: (binId: string) => void;
   focusTrigger: number;
@@ -46,10 +52,13 @@ export function MapAndRouteSection({
   depot,
   bins,
   optimizedRoute,
+  dispatchedDriverRoute,
   includeMediumInRoute,
   onToggleIncludeMedium,
   selectedBinIds,
   onGenerateRoute,
+  onSendRouteToDriver,
+  onOpenDriverPortal,
   onClearRoute,
   onMarkCollected,
   focusTrigger,
@@ -275,7 +284,7 @@ export function MapAndRouteSection({
                     </div>
 
                     {/* Step-by-step Turn Sequence */}
-                    <div className="max-h-[195px] space-y-1.5 overflow-y-auto pr-1">
+                    <div className="max-h-[170px] space-y-1.5 overflow-y-auto pr-1">
                       {optimizedRoute.stops.map((stop, idx) => (
                         <div
                           key={`${stop.id}-${stop.stepNumber}`}
@@ -327,6 +336,44 @@ export function MapAndRouteSection({
                           )}
                         </div>
                       ))}
+                    </div>
+
+                    {/* Send Route Notification to Driver CTA */}
+                    <div className="space-y-2 border-t border-slate-200 pt-2.5 dark:border-slate-800">
+                      <button
+                        type="button"
+                        onClick={onSendRouteToDriver}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.99]"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        <span>Send Route Notification to Driver</span>
+                      </button>
+
+                      {dispatchedDriverRoute && (
+                        <div className="rounded-lg border border-emerald-500/30 bg-emerald-50 p-2.5 text-[11px] text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+                          <div className="flex items-center justify-between gap-2 font-bold">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Truck className="h-3.5 w-3.5 text-emerald-600" />
+                              Dispatched to {dispatchedDriverRoute.vehicleId}
+                            </span>
+                            <span className="text-[10px] font-normal text-emerald-700 dark:text-emerald-300">
+                              {dispatchedDriverRoute.dispatchedAt}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[10px] text-emerald-800/80 dark:text-emerald-300/80">
+                            Push / WhatsApp manifest sent with{" "}
+                            {dispatchedDriverRoute.route.servicedBinsCount} pickup stops.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={onOpenDriverPortal}
+                            className="mt-1.5 inline-flex items-center gap-1 font-bold text-emerald-700 underline hover:text-emerald-900 dark:text-emerald-300"
+                          >
+                            <span>Open 2. Pickup Driver App</span>
+                            <ArrowRight className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </>
                 )}
